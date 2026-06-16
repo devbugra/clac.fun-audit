@@ -1,0 +1,11 @@
+{
+  "_comment": "Monad mainnet (chainId 143) deploy params. Pyth Entropy V2 verified live 2026-06-08: entropy=0xD458261E832415CFd3BAE5E416FdF3230ce6F134, defaultProvider=0x52DeaA1c84233F7bb8C8A45baeDE41091c616506 (getDefaultProvider() returned it; getFeeV2 ~0.77 MON base fee). randomnessGas lowered to 200000 because the decoupled fulfillRandomness only stores the seed (~82k gas); the heavy draw runs in finalizeLottery(), not the provider callback. ACTION REQUIRED: set `treasury` to your Safe multisig before deploying — the placeholder below intentionally fails pre-deploy-check.",
+  "ClacFactoryV2Module": {
+    "treasury": "0x0000000000000000000000000000000000000001",
+    "k": "10000000000",
+    "pythEntropy": "0xD458261E832415CFd3BAE5E416FdF3230ce6F134",
+    "pythProvider": "0x52DeaA1c84233F7bb8C8A45baeDE41091c616506",
+    "randomnessGas": "200000",
+    "useMockRandomness": false
+  }
+}

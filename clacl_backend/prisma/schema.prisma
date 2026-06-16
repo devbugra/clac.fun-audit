@@ -1,0 +1,261 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Token {
+  id             Int          @id
+  creator        String
+  name           String
+  symbol         String
+  imageURI       String
+  virtualSupply  String       @default("0")
+  poolBalance    String       @default("0")
+  createdAt      Int
+  duration       Int
+  dead           Boolean      @default(false)
+  deathProcessed Boolean      @default(false)
+  totalHolders   Int          @default(0)
+  marketCap      Float        @default(0)
+  currentPrice   String       @default("0")
+  volume24h      Float        @default(0)
+  change24h      Float        @default(0)
+  firstBuyPrice  String?
+  slug           String?      @unique
+  description    String?
+  website        String?
+  twitter        String?
+  telegram       String?
+  trades         Trade[]
+  holders        Holder[]
+  lotteryWins    LotteryWin[]
+  claims         Claim[]
+  indexedAt      DateTime     @default(now())
+}
+
+model Trade {
+  id          Int      @id @default(autoincrement())
+  tokenId     Int
+  token       Token    @relation(fields: [tokenId], references: [id])
+  trader      String
+  isBuy       Boolean
+  tokenAmount String
+  monAmount   String
+  protocolFee String
+  creatorFee  String
+  newSupply   String
+  newPrice    String
+  txHash      String   @unique
+  blockNumber Int
+  timestamp   DateTime @default(now())
+}
+
+model Holder {
+  id      Int    @id @default(autoincrement())
+  tokenId Int
+  token   Token  @relation(fields: [tokenId], references: [id])
+  address String
+  balance String
+
+  @@unique([tokenId, address])
+}
+
+model LotteryWin {
+  id        Int      @id @default(autoincrement())
+  tokenId   Int
+  token     Token    @relation(fields: [tokenId], references: [id])
+  winner    String
+  amount    String
+  txHash    String
+  timestamp DateTime @default(now())
+}
+
+model Claim {
+  id        Int      @id @default(autoincrement())
+  tokenId   Int
+  token     Token    @relation(fields: [tokenId], references: [id])
+  holder    String
+  amount    String
+  txHash    String
+  timestamp DateTime @default(now())
+}
+
+model SyncState {
+  id              Int @id @default(1)
+  lastBlockNumber Int @default(0)
+  chainId         Int @default(10143)
+}
+
+// ═══════════════════════════════════════════════════════════════
+//                          V2 MODELS
+//   Per-token EIP-1167 clone architecture (ClacFactoryV2)
+// ═══════════════════════════════════════════════════════════════
+
+model TokenV2 {
+  // Primary key is the clone contract address (lowercase 0x-prefixed hex)
+  address        String @id
+  factoryAddress String
+  creator        String
+  name           String
+  symbol         String
+  imageURI       String
+  k              String
+  duration       Int
+  createdAt      Int
+  deathTime      Int
+
+  virtualSupply      String @default("0")
+  poolBalance        String @default("0")
+  totalHolders       Int    @default(0)
+  totalLotteryWeight String @default("0")
+
+  marketCap     Float   @default(0)
+  currentPrice  String  @default("0")
+  volume24h     Float   @default(0)
+  change24h     Float   @default(0)
+  firstBuyPrice String?
+
+  // Death/lottery state
+  deathRequested      Boolean @default(false)
+  lotterySeedReady    Boolean @default(false) // randomness delivered, awaiting finalizeLottery()
+  deathFinalized      Boolean @default(false)
+  deathRequestedBy    String?
+  deathRequestedAt    Int?
+  deathFinalizedAt    Int?
+  proRataPool         String?
+  lotteryPool         String?
+  lotteryShare        String?
+  totalSupplySnapshot String?
+  lotteryWinners      Json?
+  swept               Boolean @default(false)
+
+  // Socials
+  slug        String? @unique
+  description String?
+  website     String?
+  twitter     String?
+  telegram    String?
+
+  trades      TradeV2[]
+  holders     HolderV2[]
+  lotteryWins LotteryWinV2[]
+  claims      ClaimV2[]
+  candles     CandleV2[]
+
+  indexedAt DateTime @default(now())
+
+  @@index([factoryAddress])
+  @@index([deathFinalized, volume24h(sort: Desc)])
+  @@index([deathTime])
+}
+
+model TradeV2 {
+  id           Int      @id @default(autoincrement())
+  tokenAddress String
+  token        TokenV2  @relation(fields: [tokenAddress], references: [address])
+  trader       String
+  isBuy        Boolean
+  tokenAmount  String
+  monAmount    String
+  protocolFee  String
+  creatorFee   String
+  newSupply    String
+  newPrice     String
+  txHash       String
+  logIndex     Int
+  blockNumber  Int
+  timestamp    DateTime @default(now())
+
+  @@unique([txHash, logIndex])
+  @@index([tokenAddress, timestamp(sort: Desc)])
+  @@index([trader])
+}
+
+model HolderV2 {
+  id            Int     @id @default(autoincrement())
+  tokenAddress  String
+  token         TokenV2 @relation(fields: [tokenAddress], references: [address])
+  address       String
+  balance       String
+  lotteryWeight String  @default("0")
+
+  @@unique([tokenAddress, address])
+  @@index([address])
+}
+
+model LotteryWinV2 {
+  id           Int      @id @default(autoincrement())
+  tokenAddress String
+  token        TokenV2  @relation(fields: [tokenAddress], references: [address])
+  winner       String
+  amount       String
+  txHash       String
+  timestamp    DateTime @default(now())
+
+  @@index([winner])
+}
+
+model ClaimV2 {
+  id            Int      @id @default(autoincrement())
+  tokenAddress  String
+  token         TokenV2  @relation(fields: [tokenAddress], references: [address])
+  holder        String
+  proRataAmount String
+  lotteryAmount String
+  txHash        String   @unique
+  timestamp     DateTime @default(now())
+
+  @@index([holder])
+}
+
+model SyncStateV2 {
+  id              Int     @id @default(1)
+  lastBlockNumber Int     @default(0)
+  chainId         Int     @default(10143)
+  factoryAddress  String  @default("")
+  factoryPaused   Boolean @default(false) // mirrors ClacFactoryV2.paused() via PausedSet events
+}
+
+// Materialized OHLC candles per (token, interval, bucket).
+// Maintained incrementally on every trade ingestion; can be rebuilt from TradeV2.
+// priceOHLC and supplyOHLC are tracked separately so MCap candles are historically accurate
+// (MCap at time T = price(T) * supply(T), not price(T) * supply(now)).
+model CandleV2 {
+  tokenAddress String
+  token        TokenV2 @relation(fields: [tokenAddress], references: [address])
+  interval     String // '1m' | '5m' | '15m' | '1h' | '4h' | '1d'
+  bucketStart  Int // unix seconds, UTC-aligned (floor(ts/sec)*sec)
+
+  priceOpen   String
+  priceHigh   String
+  priceLow    String
+  priceClose  String
+  supplyOpen  String
+  supplyHigh  String
+  supplyLow   String
+  supplyClose String
+  volumeMon   String @default("0")
+  tradeCount  Int    @default(0)
+
+  // Watermarks: (block, logIndex) of first and last trade folded into this bucket.
+  // Used for ordering (open/close determination) and idempotency.
+  firstBlock    Int
+  firstLogIndex Int
+  lastBlock     Int
+  lastLogIndex  Int
+
+  @@id([tokenAddress, interval, bucketStart])
+  @@index([tokenAddress, interval, bucketStart(sort: Desc)])
+}
+
+/// Addresses that an admin deleted from the index. The token still exists
+/// on-chain, so without this blacklist the indexer's bootstrap/resync would
+/// re-discover it via factory.getAllTokens() and re-create the row. The
+/// indexer consults this set and skips these addresses entirely.
+model HiddenTokenV2 {
+  address   String   @id
+  createdAt DateTime @default(now())
+}

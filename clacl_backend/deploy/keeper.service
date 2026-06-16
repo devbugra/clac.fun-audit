@@ -1,0 +1,31 @@
+# systemd unit for the clac.fun lottery keeper.
+# Install:
+#   sudo cp deploy/keeper.service /etc/systemd/system/clac-keeper.service
+#   sudo mkdir -p /etc/clac && sudo cp deploy/keeper.env.example /etc/clac/keeper.env
+#   # edit /etc/clac/keeper.env with real secrets (chmod 600), then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now clac-keeper
+# Logs:    journalctl -u clac-keeper -f
+# Health:  curl -s localhost:8787/health | jq
+
+[Unit]
+Description=clac.fun lottery keeper
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Adjust to where you deploy the backend:
+WorkingDirectory=/opt/clac/clacl_backend
+EnvironmentFile=/etc/clac/keeper.env
+ExecStart=/usr/bin/env pnpm keeper
+Restart=always
+RestartSec=5
+# The keeper holds a funded hot wallet — lock the process down.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/clac/clacl_backend
+
+[Install]
+WantedBy=multi-user.target
